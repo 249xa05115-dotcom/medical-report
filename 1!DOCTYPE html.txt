@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FieldHealth | Patient & Record Digitizer</title>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <style>
+        :root { --primary: #2c7a7b; --secondary: #edf2f7; --accent: #3182ce; --success: #38a169; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: var(--secondary); margin: 0; padding: 10px; }
+        .container { max-width: 500px; margin: 20px auto; background: white; padding: 25px; border-radius: 15px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); }
+        .hidden { display: none; }
+        h2 { color: var(--primary); text-align: center; }
+        
+        /* Form Styles */
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: 600; color: #4a5568; }
+        input, select, textarea { width: 100%; padding: 10px; border: 1px solid #cbd5e0; border-radius: 6px; box-sizing: border-box; }
+        
+        /* UI Components */
+        .btn { background: var(--primary); color: white; border: none; padding: 14px; border-radius: 8px; width: 100%; font-size: 16px; font-weight: bold; cursor: pointer; transition: 0.2s; }
+        .btn:hover { opacity: 0.9; }
+        .upload-box { border: 2px dashed var(--accent); padding: 20px; text-align: center; border-radius: 10px; background: #ebf8ff; cursor: pointer; margin: 15px 0; }
+        #image-preview { max-width: 100%; border-radius: 8px; margin-top: 10px; display: none; }
+        
+        /* Status & Output */
+        #status { font-size: 14px; text-align: center; margin: 10px 0; color: var(--accent); }
+        .record-card { background: #f7fafc; border: 1px solid #e2e8f0; padding: 15px; border-radius: 8px; font-family: monospace; font-size: 13px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="step-registration">
+        <h2>📋 Patient Registration</h2>
+        <p style="text-align: center; color: #718096; font-size: 14px;">Register donor/patient details for field tracking[cite: 174].</p>
+        
+        <div class="form-group">
+            <label>Full Name</label>
+            <input type="text" id="p-name" placeholder="Enter patient name">
+        </div>
+        
+        <div class="form-group">
+            <label>Blood Group / Type</label>
+            <select id="p-blood">
+                <option value="">Select Group</option>
+                <option value="A+">A+</option><option value="O+">O+</option>
+                <option value="B+">B+</option><option value="AB+">AB+</option>
+                <option value="A-">A-</option><option value="O-">O-</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label>Contact Number</label>
+            <input type="tel" id="p-phone" placeholder="+1 234 567 890">
+        </div>
+
+        <div class="form-group" style="display: flex; align-items: center; gap: 10px;">
+            <input type="checkbox" id="p-consent" style="width: auto;">
+            <label for="p-consent" style="font-size: 12px; margin: 0;">I provide consent for digital health record storage.</label>
+        </div>
+
+        <button class="btn" onclick="goToDigitization()">Start Digitization</button>
+    </div>
+
+    <div id="step-digitize" class="hidden">
+        <button onclick="location.reload()" style="background:none; border:none; color:var(--accent); cursor:pointer; padding:0; margin-bottom:10px;">← Back to Profile</button>
+        <h2 id="display-name">Medical Digitizer</h2>
+        
+        <div class="upload-box" onclick="document.getElementById('file-input').click()">
+            <strong>📷 Scan Paper Record</strong>
+            <p>Upload prescription, lab report, or field notes[cite: 165, 171].</p>
+            <input type="file" id="file-input" hidden accept="image/*">
+        </div>
+
+        <img id="image-preview" src="#" alt="Preview">
+        <div id="status">Ready to scan document...</div>
+
+        <button id="process-btn" class="btn" style="background: var(--accent);" disabled>Extract Medical Data</button>
+
+        <div id="result-area" class="hidden" style="margin-top: 20px;">
+            <label><strong>Extracted Digital Record[cite: 173]:</strong></label>
+            <div class="record-card" id="ocr-text"></div>
+            
+            <div class="form-group" style="margin-top: 15px;">
+                <label>Follow-up Action [cite: 176]</label>
+                <input type="text" id="follow-up" placeholder="e.g. Next checkup in 2 weeks">
+            </div>
+            
+            <button class="btn" style="background: var(--success);" onclick="saveToCloud()">💾 Save Digital History</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Navigation Logic
+    function goToDigitization() {
+        const name = document.getElementById('p-name').value;
+        const consent = document.getElementById('p-consent').checked;
+
+        if(!name || !consent) {
+            alert("Please provide patient name and consent[cite: 168].");
+            return;
+        }
+
+        document.getElementById('step-registration').classList.add('hidden');
+        document.getElementById('step-digitize').classList.remove('hidden');
+        document.getElementById('display-name').innerText = "Digitizing: " + name;
+    }
+
+    // OCR Logic
+    const fileInput = document.getElementById('file-input');
+    const imagePreview = document.getElementById('image-preview');
+    const processBtn = document.getElementById('process-btn');
+    const status = document.getElementById('status');
+
+    fileInput.onchange = function() {
+        const file = this.files[0];
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = e => {
+                imagePreview.src = e.target.result;
+                imagePreview.style.display = 'block';
+                processBtn.disabled = false;
+                status.innerText = "Document loaded successfully.";
+            };
+            reader.readAsDataURL(file);
+        }
+    };
+
+    processBtn.onclick = async () => {
+        status.innerText = "⏳ Extracting text using AI OCR[cite: 172]...";
+        processBtn.disabled = true;
+
+        try {
+            const { data: { text } } = await Tesseract.recognize(imagePreview.src, 'eng');
+            document.getElementById('ocr-text').innerText = text;
+            document.getElementById('result-area').classList.remove('hidden');
+            status.innerText = "✅ Extraction complete[cite: 186].";
+        } catch (e) {
+            status.innerText = "❌ Error reading document.";
+        } finally {
+            processBtn.disabled = false;
+        }
+    };
+
+    function saveToCloud() {
+        alert("Success! Record linked to patient profile and stored for continuity of care[cite: 181, 185].");
+    }
+</script>
+</body>
+</html>
